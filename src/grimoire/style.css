@@ -110,3 +110,50 @@ body.failed .loader svg { animation: none; opacity: 0.35; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ── Frost page: the five ice spells, inked in the same gold ───────────── */
+.spells {
+  position: fixed; z-index: 2; left: 30px; bottom: 26px; display: flex; flex-direction: column; gap: 2px;
+  opacity: 0; visibility: hidden; transform: translateX(-10px);
+  transition: opacity 0.8s ease, transform 0.8s ease, visibility 0.8s;
+}
+body.open[data-realm='frost'] .spells { opacity: 1; visibility: visible; transform: none; transition-delay: 0.2s; }
+body.open[data-realm='frost'] .chapter.turning ~ * .spells,
+body.bare .spells { opacity: 0; pointer-events: none; }
+.spells::before {
+  content: ''; position: absolute; inset: -30px -60px -18px -40px; z-index: -1; pointer-events: none;
+  background: radial-gradient(closest-side at 30% 55%, rgba(6, 8, 16, 0.62), rgba(6, 8, 16, 0.3) 60%, transparent);
+}
+.spell { display: flex; align-items: center; gap: 11px; padding: 3px 14px 3px 4px; border-radius: 30px; text-align: left; position: relative; border: 1px solid transparent; transition: border-color 0.3s, background 0.3s; }
+.spell .glyph {
+  width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex: none;
+  background: radial-gradient(circle at 50% 38%, #1f2630, #0c0f15 72%);
+  border: 1px solid var(--gold-faint); color: var(--gold);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5), inset 0 0 0 2px #0c0f15, inset 0 0 0 3px rgba(201, 164, 95, 0.14);
+  transition: color 0.3s, border-color 0.3s, box-shadow 0.4s, transform 0.3s;
+}
+.spell .glyph svg { width: 20px; height: 20px; }
+.spell .label { font-size: 15px; font-style: italic; color: rgba(239, 226, 196, 0.66); text-shadow: 0 1px 6px #000; transition: color 0.3s; white-space: nowrap; }
+.spell kbd { font: inherit; font-size: 11px; letter-spacing: 0.1em; color: rgba(239, 226, 196, 0.36); margin-left: auto; padding-left: 8px; }
+.spell:hover .glyph { color: var(--parchment); border-color: var(--gold); transform: translateX(2px); }
+.spell:hover .label, .spell.on .label { color: var(--parchment); }
+.spell.on .glyph { color: var(--accent); border-color: var(--accent); box-shadow: 0 0 16px -2px var(--accent), inset 0 0 0 2px #0c0f15, inset 0 0 0 3px var(--accent); }
+.spell.on { background: linear-gradient(90deg, rgba(127, 228, 255, 0.1), transparent); }
+@media (max-width: 760px) { .spell .label, .spell kbd { display: none; } .spells { flex-direction: row; left: 50%; bottom: 100px; transform: translateX(-50%); } body.open[data-realm='frost'] .spells { transform: translateX(-50%); } }
+@media (max-height: 640px) { .spell .glyph { width: 28px; height: 28px; } .spell .glyph svg { width: 16px; height: 16px; } .spell .label { font-size: 13.5px; } }
+
+/* Frost on the viewer's lens while the great spells are cast. */
+:root { --frost: 0; }
+.frostlens {
+  position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: var(--frost);
+  background:
+    radial-gradient(ellipse at 50% 50%, transparent 46%, rgba(190, 232, 255, 0.1) 66%, rgba(226, 244, 255, 0.5) 100%),
+    repeating-conic-gradient(from 0deg at 50% 50%, rgba(255, 255, 255, 0.05) 0 2deg, transparent 2deg 6deg);
+  -webkit-mask-image: radial-gradient(ellipse at 50% 50%, transparent 38%, #000 100%);
+  mask-image: radial-gradient(ellipse at 50% 50%, transparent 38%, #000 100%);
+  box-shadow: inset 0 0 140px 30px rgba(170, 226, 255, 0.34);
+  mix-blend-mode: screen; transition: opacity 0.18s linear;
+}
+
+#retry-safe { border: 1px solid var(--gold); border-radius: 20px; padding: 10px 22px; color: var(--parchment); }
+#retry-safe[hidden] { display: none; }

@@ -43,6 +43,16 @@ const def = {
     sliver: '#b48cff', sliverPower: 1.5, sliverOpacity: 0.92,
     bloom: 0.26,
   },
+  frost: {
+    bgInner: '#16304a', bgOuter: '#0a1220', nebula: 0.4,
+    hemiSky: '#a8d4ff', hemiGround: '#1c2c5a', hemi: 1.05,
+    keyColor: '#dcecff', key: 1.85, rimColor: '#5ad8ff', rim: 1.8,
+    underColor: '#58c8ff', under: 1.9,
+    accent: '#7fe4ff', ui: '#a6ecff',
+    pageTint: '#eaf2fa', edgeTint: '#eef6ff', runeGlow: 0.035,
+    sliver: '#8ae8ff', sliverPower: 1.1, sliverOpacity: 0.9,
+    bloom: 0.3,
+  },
 };
 
 const COLORS = ['bgInner', 'bgOuter', 'hemiSky', 'hemiGround', 'keyColor', 'rimColor', 'underColor', 'accent', 'ui', 'pageTint', 'edgeTint', 'sliver'];
@@ -67,4 +77,5 @@ export const CHAPTERS = [
   { id: 'ocean', name: 'Ocean', title: 'The Drowned Isles', line: 'Tides that spill from the margins and never run dry.' },
   { id: 'forest', name: 'Forest', title: 'The Elderwood', line: 'Old roots, older stones, and small lights that follow you.' },
   { id: 'cosmic', name: 'Cosmos', title: 'The Hungry Star', line: 'A sky pressed flat between pages, still turning.' },
+  { id: 'frost', name: 'Frost', title: 'The Glass Kingdom', line: 'A winter court sealed in ice, where the aurora sleeps above the glacial citadel.' },
 ];

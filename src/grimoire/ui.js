@@ -1,4 +1,5 @@
 import { CHAPTERS } from './realms/atmospheres.js';
+import { SPELLS } from './realms/frost/meta.js';
 
 const SIGILS = {
   fire: '<path d="M16 4c1.5 5 8 8 8 15a8 8 0 0 1-16 0c0-3 1.5-5 3-6.5 0 2.5 1 4 2.5 4.5C12.500 11 15 8.500 16 4Z"/><path d="M16 27c-2.2 0-3.6-1.500-3.6-3.400 0-2.2 2.2-3.3 3.2-5.600 2 1.800 4 3.500 4 5.600 0 1.900-1.4 3.400-3.600 3.400Z"/>',
@@ -7,9 +8,11 @@ const SIGILS = {
   cosmic: '<circle cx="16" cy="16" r="5"/><path d="M5.500 22.500c-2.2-3.5 3-9.500 10.500-12.500 7.500-3 13-2 12 1.500-.8 3.200-6 7.600-12.500 10.300-5 2.100-8.800 2.300-10 .700Z"/><path d="M25 22v6M22 25h6M6 5v4M4 7h4"/>',
 };
 
+SIGILS.frost = '<path d="M16 3v26M5.500 9.500 26.500 22.500M5.500 22.500 26.500 9.500"/><path d="M12.500 5.500 16 9l3.500-3.500M12.500 26.500 16 23l3.500 3.500M4 13l4.500-.500L8 8M28 13l-4.500-.500.500-4.500M4 19l4.500.500L8 24M28 19l-4.500.500.500 4.500"/><circle cx="16" cy="16" r="2.200"/>';
+
 const $ = (id) => document.getElementById(id);
 
-export function createUI({ onSelect, onStep, onHome, onTour, onCast }) {
+export function createUI({ onSelect, onStep, onHome, onTour, onCast, onSpell }) {
   const seals = $('seals');
   const buttons = CHAPTERS.map((c, i) => {
     const b = document.createElement('button');
@@ -20,6 +23,20 @@ export function createUI({ onSelect, onStep, onHome, onTour, onCast }) {
     b.innerHTML = `<span class="disc"><svg viewBox="0 0 32 32" aria-hidden="true">${SIGILS[c.id]}</svg></span><span class="name">${c.name}</span>`;
     b.addEventListener('click', () => onSelect(i));
     seals.appendChild(b);
+    return b;
+  });
+
+  // The ice spells; only visible on the Frost page.
+  const spellList = $('spells');
+  const spellButtons = SPELLS.map((s, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'spell';
+    b.title = `${s.name} (${s.key.toUpperCase()})`;
+    b.setAttribute('aria-label', `Cast ${s.name}`);
+    b.innerHTML = `<span class="glyph"><svg viewBox="0 0 32 32" aria-hidden="true">${s.sigil}</svg></span><span class="label">${s.name}</span><kbd>${s.key.toUpperCase()}</kbd>`;
+    b.addEventListener('click', () => onSpell(i));
+    spellList.appendChild(b);
     return b;
   });
 
@@ -45,7 +62,9 @@ export function createUI({ onSelect, onStep, onHome, onTour, onCast }) {
   window.addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const k = e.key.toLowerCase();
-    if (k >= '1' && k <= '4') onSelect(Number(k) - 1);
+    const spellAt = document.body.dataset.realm === 'frost' ? SPELLS.findIndex((s) => s.key === k) : -1;
+    if (spellAt >= 0) onSpell(spellAt);
+    else if (k >= '1' && k <= String(CHAPTERS.length)) onSelect(Number(k) - 1);
     else if (k === 'arrowright') onStep(1);
     else if (k === 'arrowleft') onStep(-1);
     else if (k === 'r' || k === 'escape') onHome();
@@ -71,6 +90,7 @@ export function createUI({ onSelect, onStep, onHome, onTour, onCast }) {
       buttons.forEach((b, k) => b.setAttribute('aria-current', k === i ? 'page' : 'false'));
       const c = CHAPTERS[i];
       const write = () => {
+        document.body.dataset.realm = c.id;
         title.textContent = c.title;
         line.textContent = c.line;
         heading.classList.remove('turning');
@@ -80,6 +100,10 @@ export function createUI({ onSelect, onStep, onHome, onTour, onCast }) {
         heading.classList.add('turning');
         swapTimer = setTimeout(write, 1300);
       } else write();
+    },
+    spell(i, name) {
+      spellButtons.forEach((b, k) => b.classList.toggle('on', k === i));
+      if (name) $('hint').classList.add('faded');
     },
     accent(color) {
       document.documentElement.style.setProperty('--accent', `#${color.getHexString()}`);
@@ -106,7 +130,9 @@ export function createUI({ onSelect, onStep, onHome, onTour, onCast }) {
     },
     fail(message) {
       $('loader-text').textContent = message;
+      document.body.classList.remove('open');
       document.body.classList.add('failed');
+      $('retry-safe')?.removeAttribute('hidden');
     },
   };
 }

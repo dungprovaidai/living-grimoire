@@ -13,6 +13,7 @@ import { FireRealm } from './realms/fire.js';
 import { OceanRealm } from './realms/ocean.js';
 import { ForestRealm } from './realms/forest.js';
 import { CosmicRealm } from './realms/cosmic.js';
+import { FrostRealm } from './realms/frost/frost.js';
 import { CHAPTERS } from './realms/atmospheres.js';
 
 const params = new URLSearchParams(location.search);
@@ -20,8 +21,15 @@ const testing = params.has('test');
 const reducedMotion = !testing && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const nextFrame = () => new Promise((r) => (testing ? setTimeout(r, 0) : requestAnimationFrame(() => setTimeout(r, 0))));
 
-async function boot() {
+export async function boot() {
   const canvas = document.getElementById('stage');
+  document.getElementById('retry-safe')?.addEventListener('click', () => {
+    const url = new URL(location.href);
+    url.searchParams.set('safe', '1');
+    const chapter = document.body.dataset.realm;
+    if (chapter) url.hash = chapter;
+    location.href = url.href;
+  });
   let ui;
   let director;
   let interaction;
@@ -36,6 +44,7 @@ async function boot() {
       tour = v ? 0 : null;
       if (rig) rig.controls.autoRotate = v;
     },
+    onSpell: (i) => director?.ready?.castSpell?.(i),
     onCast: () => interaction?.castAt((Math.random() - 0.5) * 3.6, (Math.random() - 0.3) * 2.2),
   });
 
@@ -71,9 +80,9 @@ async function boot() {
   await nextFrame();
 
   rig = createCameraRig(camera, canvas, { reducedMotion });
-  const ctx = { shared, env: stage.env, shake: (a, d) => rig.shake(a, d) };
+  const ctx = { shared, env: stage.env, renderer: stage.renderer, shake: (a, d) => rig.shake(a, d) };
   const realms = [];
-  for (const Realm of [FireRealm, OceanRealm, ForestRealm, CosmicRealm]) {
+  for (const Realm of [FireRealm, OceanRealm, ForestRealm, CosmicRealm, FrostRealm]) {
     const realm = new Realm(ctx);
     bookRoot.add(realm.group);
     realms.push(realm);
@@ -85,6 +94,7 @@ async function boot() {
     onChange: (i, animate) => ui.select(i, animate),
     onFrameAtmosphere: (atmo) => ui.accent(atmo.ui),
   });
+  ctx.ui = ui;
   interaction = createInteraction({ dom: canvas, camera, director, rig, magic, shared, bookRoot, ui });
   canvas.addEventListener('pointerdown', () => ui.stopTour());
 
@@ -97,13 +107,20 @@ async function boot() {
   resize();
   rig.setView(rig.homeView());
 
-  // Compile every realm's shaders up front so page turns never hitch.
-  realms.forEach((r) => r.setReveal(1));
-  stage.renderer.compile(scene, camera);
-  stage.render();
-  await nextFrame();
+  // Render only the requested chapter. Hidden worlds and idle spells must not
+  // compete for render targets or shader compilation on startup.
   const start = Math.max(0, CHAPTERS.findIndex((c) => `#${c.id}` === location.hash));
   director.jump(start);
+  const fail = (err) => {
+    console.error('[Grimoire]', err);
+    stage.renderer.setAnimationLoop(null);
+    ui.fail(`Rendering stopped: ${err?.message || err}. Try compatibility mode below.`);
+  };
+  canvas.addEventListener('webglcontextlost', (event) => {
+    event.preventDefault();
+    fail(new Error('WebGL context lost'));
+  });
+  canvas.addEventListener('webglcontextrestored', () => location.reload());
 
   let time = 0;
   const orb = new THREE.Vector3();
@@ -161,6 +178,9 @@ async function boot() {
     return;
   }
 
+  // Validate and draw a complete first frame before hiding the loading UI.
+  step(0.016);
+  stage.render();
   director.open(start);
   rig.intro();
   ui.ready();
@@ -173,8 +193,13 @@ async function boot() {
     clock.update(now);
     const raw = clock.getDelta();
     const dt = Math.min(raw, 1 / 20);
-    step(dt);
-    stage.render();
+    try {
+      step(dt);
+      stage.render();
+    } catch (err) {
+      fail(err);
+      return;
+    }
     // If the machine struggles, trade a little sharpness for smoothness.
     if (time > 5 && raw < 0.25) {
       frames++;
@@ -193,9 +218,13 @@ async function boot() {
   });
 }
 
-boot().catch((err) => {
-  console.error(err);
-  document.body.classList.add('failed');
-  const text = document.getElementById('loader-text');
-  if (text && !text.textContent.includes('WebGL')) text.textContent = `The grimoire could not be opened: ${err.message}`;
-});
+export function openGrimoire() {
+  return boot().catch((err) => {
+    console.error(err);
+    document.body.classList.remove('open');
+    document.body.classList.add('failed');
+    const text = document.getElementById('loader-text');
+    if (text && !text.textContent.includes('WebGL')) text.textContent = `The grimoire could not be opened: ${err.message}`;
+    document.getElementById('retry-safe')?.removeAttribute('hidden');
+  });
+}

@@ -25,7 +25,12 @@ const GRADE = {
       return mix(x, over, step(a, x));
     }
     void main(){
-      vec3 c = max(texture2D(tDiffuse, vUv).rgb, 0.0);
+      vec3 c = texture2D(tDiffuse, vUv).rgb;
+      // Prevent invalid HDR samples from turning the complete graded frame black.
+      c = vec3((isnan(c.r) || isinf(c.r)) ? 0.0 : c.r,
+               (isnan(c.g) || isinf(c.g)) ? 0.0 : c.g,
+               (isnan(c.b) || isinf(c.b)) ? 0.0 : c.b);
+      c = max(c, 0.0);
       vec2 p = vUv - vec2(0.5, 0.52);
       float peak = max(c.r, max(c.g, c.b));
       c = mix(c, vec3(peak), smoothstep(1.8, 7.0, peak) * 0.45);
@@ -82,14 +87,17 @@ function reflectionMap(renderer) {
 }
 
 export function createStage(canvas) {
+  const safe = new URLSearchParams(location.search).has('safe');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', alpha: false });
-  renderer.shadowMap.enabled = true;
+  const gl = renderer.getContext();
+  let usePost = !safe && !!gl.getExtension('EXT_color_buffer_float');
+  renderer.shadowMap.enabled = !safe;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.setClearColor(0x0c0a10);
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(22, 16 / 9, 0.5, 120);
-  const env = reflectionMap(renderer);
+  const env = usePost ? reflectionMap(renderer) : null;
 
   const hemi = new THREE.HemisphereLight(0xffffff, 0x222222, 1);
   const key = new THREE.DirectionalLight(0xffffff, 2);
@@ -111,15 +119,24 @@ export function createStage(canvas) {
   const lamps = [0, 1, 2].map(() => new THREE.PointLight(0xffffff, 0, 6, 2));
   scene.add(hemi, key, rim, fill, under, ...lamps);
 
-  const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
-  const composer = new EffectComposer(renderer, target);
-  composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.35, 0.42, 1.0);
-  composer.addPass(bloom);
+  // Half-float MSAA is not portable on all WebGL2 GPUs. Avoid that combination.
   const grade = new ShaderPass(GRADE);
-  composer.addPass(grade);
-
-  let quality = 1;
+  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.35, 0.42, 1.0);
+  let composer = null;
+  if (usePost) {
+    const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 0 });
+    composer = new EffectComposer(renderer, target);
+    composer.addPass(new RenderPass(scene, camera));
+    composer.addPass(bloom);
+    composer.addPass(grade);
+  }
+  const fallback = () => {
+    usePost = false;
+    renderer.setRenderTarget(null);
+    renderer.resetState();
+    console.warn('[Grimoire] Using direct rendering compatibility mode.');
+  };
+  let quality = safe ? 0.75 : 1;
   const size = { w: 1, h: 1 };
   const resize = () => {
     const w = Math.max(1, canvas.clientWidth || window.innerWidth);
@@ -129,8 +146,17 @@ export function createStage(canvas) {
     const ratio = Math.min(window.devicePixelRatio || 1, 1.75) * quality;
     renderer.setPixelRatio(ratio);
     renderer.setSize(w, h, false);
-    composer.setPixelRatio(ratio);
-    composer.setSize(w, h);
+    if (usePost) {
+      composer.setPixelRatio(ratio);
+      composer.setSize(w, h);
+      try {
+        for (const rt of [composer.renderTarget1, composer.renderTarget2]) {
+          renderer.setRenderTarget(rt);
+          if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error("Incomplete HDR framebuffer");
+        }
+        renderer.setRenderTarget(null);
+      } catch (err) { console.warn(err); fallback(); }
+    }
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     grade.uniforms.uAspect.value = w / h;
@@ -158,7 +184,13 @@ export function createStage(canvas) {
       bloom.strength = atmo.bloom;
     },
     render() {
-      composer.render();
+      if (gl.isContextLost()) return;
+      if (usePost) {
+        try { composer.render(); return; }
+        catch (err) { console.warn(err); fallback(); }
+      }
+      renderer.setRenderTarget(null);
+      renderer.render(scene, camera);
     },
   };
 }
